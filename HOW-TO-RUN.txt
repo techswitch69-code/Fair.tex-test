@@ -1,0 +1,25 @@
+FairTax Solutions - How to run (Windows)
+========================================
+
+REQUIREMENT: Docker Desktop must be installed and RUNNING.
+
+FIRST TIME (or if you ever see "password authentication failed"):
+  Double-click  RESET-and-start.cmd   (type Y, Enter)
+  -> wipes the old database, rebuilds fresh, reseeds services + admin.
+
+EVERY OTHER TIME:
+  Double-click  START-fairtax.cmd
+  -> starts the app, keeps your data.
+
+OPEN:
+  Website : http://localhost:3000
+  Admin   : http://localhost:3000/login  ->  then /admin
+  Login   : admin@fairtax.pk  /  FairTaxAdmin@25
+  API     : http://localhost:8000/api/health
+
+STOP:
+  Close the window, or press Ctrl+C in it.
+
+Settings live in the .env file (already filled in for local use).
+Payment (JazzCash/Easypaisa) and Google/Facebook login stay inactive
+until you add real credentials to .env.

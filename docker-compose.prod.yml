@@ -1,0 +1,53 @@
+# FairTax Solutions — PRODUCTION override.
+# Use together with the base file:
+#   cp .env.docker.example .env      # fill in real secrets
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Hard requirements (the `?err` syntax makes compose REFUSE to start if unset):
+#   • strong AUTH_SECRET (32+ chars)        • real DB password
+#   • explicit admin credentials            • durable S3-compatible storage
+#   • real public SITE_URL (restricts CORS) • HTTPS terminated in front of :3000
+# Production also disables demo seeding and turns on secure cookies + caching.
+#
+# Run the baseline data seed ONCE, deliberately, after first deploy:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+#     run --rm -e SEED_ON_START=true backend python scripts/seed.py
+
+services:
+  db:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set a strong POSTGRES_PASSWORD}
+    # Not published to the host in production; reachable only on the compose network.
+    ports: []
+
+  backend:
+    environment:
+      NODE_ENV: production
+      AUTH_SECRET: ${AUTH_SECRET:?set a strong 32+ char AUTH_SECRET}
+      # Real public origin(s) — restricts CORS to your domain.
+      NEXT_PUBLIC_SITE_URL: ${SITE_URL:?set SITE_URL to your public https origin}
+      CORS_ORIGINS: ${SITE_URL:?set SITE_URL to your public https origin}
+      # No automatic demo seeding in production (run the seed once, deliberately).
+      SEED_ON_START: "false"
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:?set a real admin email}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?set a strong admin password (12+ chars)}
+      # Durable object storage is mandatory; no ephemeral fallback in prod.
+      ALLOW_EPHEMERAL_STORAGE: "false"
+      STORAGE_BUCKET: ${STORAGE_BUCKET:?set an S3-compatible bucket for documents}
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:?set STORAGE_ACCESS_KEY}
+      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:?set STORAGE_SECRET_KEY}
+      STORAGE_ENDPOINT: ${STORAGE_ENDPOINT:-}
+      STORAGE_REGION: ${STORAGE_REGION:-}
+      # Rate limiting uses the database by default (shared, survives restarts).
+      # Set REDIS_URL only if you want Redis instead — it is OPTIONAL now.
+      REDIS_URL: ${REDIS_URL:-}
+      # Live payments only after sandbox testing + real merchant credentials.
+      PAYMENT_ENV: ${PAYMENT_ENV:-sandbox}
+    # Storage is remote (S3); drop the local volume so nothing durable lives on disk.
+    volumes: []
+
+  frontend:
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      # Secure cookies on (prod profile already defaults this to true).
+      FAIRTAX_COOKIE_SECURE: "true"

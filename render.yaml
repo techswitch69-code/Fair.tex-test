@@ -1,0 +1,41 @@
+# Render Blueprint — free, no-credit-card client preview (all-in-one container).
+# Deploy: Render → New → Blueprint → pick this repo. Fill the `sync: false`
+# values in the dashboard. Use a free Neon Postgres for DATABASE_URL (persistent,
+# no card). Free web services sleep when idle (cold start ~30-50s) and the
+# container filesystem is ephemeral — see FREE-HOSTING-REPORT.md.
+services:
+  - type: web
+    name: fairtax-preview
+    runtime: docker
+    dockerfilePath: ./Dockerfile.render
+    dockerContext: .
+    plan: free
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL          # paste your Neon connection string (no card)
+        sync: false
+      - key: AUTH_SECRET           # Render generates a strong secret for you
+        generateValue: true
+      - key: NODE_ENV
+        value: production
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: FAIRTAX_COOKIE_SECURE
+        value: "true"
+      - key: ALLOW_EPHEMERAL_STORAGE   # free disk is ephemeral; documents are temporary
+        value: "true"
+      - key: PAYMENT_ENV               # sandbox — no live JazzCash/Easypaisa charges
+        value: sandbox
+      - key: FAIRTAX_API_BASE_URL      # frontend → backend over loopback (same container)
+        value: http://127.0.0.1:8000
+      - key: SEED_ON_START
+        value: "true"
+      - key: SEED_STAGING_DEMO         # populate the admin dashboard with fictional test data
+        value: "true"
+      - key: SEED_ADMIN_EMAIL
+        value: admin@staging.fairtax.pk
+      - key: SEED_ADMIN_PASSWORD       # set a strong value in the dashboard (12+ chars)
+        sync: false
+      - key: CORS_ORIGINS              # set to your https://<app>.onrender.com after first deploy
+        sync: false

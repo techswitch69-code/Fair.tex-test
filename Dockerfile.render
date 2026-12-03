@@ -1,0 +1,41 @@
+# FairTax Solutions — ALL-IN-ONE image for a single free web service (e.g. Render).
+# Runs the FastAPI backend on loopback :8000 and the Spring Boot frontend on $PORT
+# in one container, so the whole app fits in a provider's single free service.
+# Rate limiting uses the database (no Redis needed).
+#
+# Build context = repo root:  docker build -f Dockerfile.render -t fairtax .
+
+# ---- Stage 1: build the Spring Boot jar (Maven has internet on the builder) ----
+FROM maven:3.9-eclipse-temurin-17 AS jar
+WORKDIR /build
+COPY frontend-java/pom.xml ./
+RUN mvn -q -B dependency:go-offline
+COPY frontend-java/src ./src
+RUN mvn -q -B -DskipTests clean package
+
+# ---- Stage 2: runtime with JRE + Python ----
+FROM eclipse-temurin:17-jre
+ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 python3-pip python3-venv libpq5 curl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+# Backend (FastAPI)
+COPY backend-python/requirements.txt /app/backend/requirements.txt
+RUN pip3 install --no-cache-dir --break-system-packages -r /app/backend/requirements.txt
+COPY backend-python/ /app/backend/
+# Frontend (built jar)
+COPY --from=jar /build/target/fairtax-web.jar /app/app.jar
+# Start script
+COPY deploy/start-render.sh /app/start-render.sh
+RUN chmod +x /app/start-render.sh \
+    && useradd --create-home --uid 10001 appuser \
+    && mkdir -p /app/backend/.storage && chown -R appuser:appuser /app
+USER appuser
+
+# The public port is provided by the platform ($PORT); the frontend binds it.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=5 \
+    CMD curl -fsS "http://127.0.0.1:${PORT:-3000}/healthz" || exit 1
+
+ENTRYPOINT ["/app/start-render.sh"]

@@ -1,0 +1,92 @@
+# FairTax Solutions — DEVELOPMENT stack (local, one command, no .env needed).
+#   docker compose up --build
+# Frontend http://localhost:3000 · Backend http://localhost:8000 (/api/health)
+#
+# This file is tuned for LOCAL DEVELOPMENT only: it seeds demo data, allows
+# non-durable local file storage, uses insecure (HTTP) cookies and a throwaway
+# dev secret. DO NOT deploy it as-is.
+#
+# For PRODUCTION use the override, which requires real secrets, HTTPS, secure
+# cookies and durable storage and disables demo seeding:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# (copy .env.docker.example to .env and fill it in first)
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-fairtax}
+      POSTGRES_USER: ${POSTGRES_USER:-fairtax}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-fairtax}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-fairtax} -d ${POSTGRES_DB:-fairtax}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  backend:
+    build: ./backend-python
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-fairtax}:${POSTGRES_PASSWORD:-fairtax}@db:5432/${POSTGRES_DB:-fairtax}
+      DB_HOST: db
+      DB_PORT: "5432"
+      # Dev-only throwaway secret so `docker compose up` works with no .env.
+      # Production supplies a real one (see docker-compose.prod.yml).
+      AUTH_SECRET: ${AUTH_SECRET:-dev-local-insecure-secret-do-not-use-in-production-0123456789}
+      NODE_ENV: ${NODE_ENV:-development}
+      NEXT_PUBLIC_SITE_URL: ${SITE_URL:-http://localhost:3000}
+      CORS_ORIGINS: ${SITE_URL:-http://localhost:3000}
+      SEED_ON_START: ${SEED_ON_START:-true}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@fairtax.pk}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-FairTaxAdmin@25}
+      ALLOW_EPHEMERAL_STORAGE: ${ALLOW_EPHEMERAL_STORAGE:-true}
+      STORAGE_DIR: /app/.storage
+      REDIS_URL: ${REDIS_URL:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
+      CONTACT_EMAIL_TO: ${CONTACT_EMAIL_TO:-}
+      PAYMENT_ENV: ${PAYMENT_ENV:-sandbox}
+      JAZZCASH_MERCHANT_ID: ${JAZZCASH_MERCHANT_ID:-}
+      JAZZCASH_PASSWORD: ${JAZZCASH_PASSWORD:-}
+      JAZZCASH_INTEGRITY_SALT: ${JAZZCASH_INTEGRITY_SALT:-}
+      EASYPAISA_STORE_ID: ${EASYPAISA_STORE_ID:-}
+      EASYPAISA_HASH_KEY: ${EASYPAISA_HASH_KEY:-}
+      OAUTH_GOOGLE_CLIENT_ID: ${OAUTH_GOOGLE_CLIENT_ID:-}
+      OAUTH_GOOGLE_CLIENT_SECRET: ${OAUTH_GOOGLE_CLIENT_SECRET:-}
+      OAUTH_FACEBOOK_CLIENT_ID: ${OAUTH_FACEBOOK_CLIENT_ID:-}
+      OAUTH_FACEBOOK_CLIENT_SECRET: ${OAUTH_FACEBOOK_CLIENT_SECRET:-}
+    volumes:
+      - backend-storage:/app/.storage
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend-java
+    depends_on:
+      backend:
+        condition: service_started
+    environment:
+      # Empty = Spring default (dev) profile: HTTP cookies, no template cache.
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
+      FAIRTAX_API_BASE_URL: http://backend:8000
+      FAIRTAX_COOKIE_SECURE: ${FAIRTAX_COOKIE_SECURE:-false}
+      FAIRTAX_WHATSAPP: ${FAIRTAX_WHATSAPP:-}
+      FAIRTAX_CONTACT_EMAIL: ${FAIRTAX_CONTACT_EMAIL:-}
+      FAIRTAX_CONTACT_PHONE: ${FAIRTAX_CONTACT_PHONE:-}
+      FAIRTAX_LIVECHAT: ${FAIRTAX_LIVECHAT:-}
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  backend-storage:

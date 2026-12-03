@@ -1,0 +1,24 @@
+# Never commit real environment files / secrets.
+.env
+*.env
+!.env.example
+!.env.docker.example
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.storage/
+venv/
+.venv/
+
+# Java / Maven
+target/
+*.class
+
+# Node / Tailwind build
+node_modules/
+
+# OS / editor
+.DS_Store
+*.log
